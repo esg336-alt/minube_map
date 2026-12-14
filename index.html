@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/L.Control.Locate.min.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet-search.css">
+        <link rel="stylesheet" href="css/filter.css">
+<link rel="stylesheet" href="css/nouislider.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="stylesheet" href="css/leaflet-measure.css">
+        <link rel="stylesheet" href="./custom_code/custom.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title>Ejercicio sobre el complemento "qgis2web"</title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/L.Control.Locate.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/leaflet-measure.js"></script>
+        <script src="js/leaflet-search.js"></script>
+        <script src="js/tailDT.js"></script>
+<script src="js/nouislider.min.js"></script>
+<script src="js/wNumb.js"></script>
+        <script src="data/ParquesNacionales_5.js"></script>
+        <script src="data/Ros_6.js"></script>
+        <script>
+        var highlightLayer;
+        function highlightFeature(e) {
+            highlightLayer = e.target;
+
+            if (e.target.feature.geometry.type === 'LineString' || e.target.feature.geometry.type === 'MultiLineString') {
+              highlightLayer.setStyle({
+                color: 'rgba(255, 255, 0, 1.00)',
+              });
+            } else {
+              highlightLayer.setStyle({
+                fillColor: 'rgba(255, 255, 0, 1.00)',
+                fillOpacity: 1
+              });
+            }
+            highlightLayer.openPopup();
+        }
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[31.80762649746572,-9.72306570947544],[47.00315935845546,13.603058190631579]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    var img = popup._contentNode.querySelector('td img');
+                    if (img) {
+                        // If already loaded (cache), update immediately
+                        if (img.complete && img.naturalHeight > 0) {
+                            popup.update();
+                        } else {
+                            img.addEventListener('load', function() {
+                                popup.update();
+                            });
+                            img.addEventListener('error', function() {
+                                popup.update();
+                            });
+                        }
+                    }
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var abstract = new L.Control({'position':'bottomleft'});
+        abstract.onAdd = function (map) {
+            this._div = L.DomUtil.create('div',
+            'leaflet-control abstract');
+            this._div.id = 'abstract'
+
+                abstract.show();
+                return this._div;
+            };
+            abstract.show = function () {
+                this._div.classList.remove("abstract");
+                this._div.classList.add("abstractUncollapsed");
+                this._div.innerHTML = 'Este visor se ha desarrollado como práctica usando el complemento "qgis2web"';
+        };
+        abstract.addTo(map);
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        L.control.locate({locateOptions: {maxZoom: 19}}).addTo(map);
+        var measureControl = new L.Control.Measure({
+            position: 'topleft',
+            primaryLengthUnit: 'meters',
+            secondaryLengthUnit: 'kilometers',
+            primaryAreaUnit: 'sqmeters',
+            secondaryAreaUnit: 'hectares'
+        });
+        measureControl.addTo(map);
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].innerHTML = '';
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].className += ' fas fa-ruler';
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_MapabaseOSM_3');
+        map.getPane('pane_MapabaseOSM_3').style.zIndex = 403;
+        var layer_MapabaseOSM_3 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            pane: 'pane_MapabaseOSM_3',
+            opacity: 1.0,
+            attribution: '',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 19
+        });
+        layer_MapabaseOSM_3;
+        map.addLayer(layer_MapabaseOSM_3);
+        function pop_ParquesNacionales_5(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <td class="visible-with-data" id="Nombre PN" colspan="2"><strong>Parque Nacional</strong><br />' + (feature.properties['Nombre PN'] !== null ? autolinker.link(String(feature.properties['Nombre PN']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['area_ha'] !== null ? autolinker.link(String(feature.properties['area_ha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_ParquesNacionales_5_0() {
+            return {
+                pane: 'pane_ParquesNacionales_5',
+                opacity: 1,
+                color: 'rgba(90,15,28,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(155,27,48,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_ParquesNacionales_5');
+        map.getPane('pane_ParquesNacionales_5').style.zIndex = 405;
+        map.getPane('pane_ParquesNacionales_5').style['mix-blend-mode'] = 'normal';
+        var layer_ParquesNacionales_5 = new L.geoJson(json_ParquesNacionales_5, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_ParquesNacionales_5',
+            layerName: 'layer_ParquesNacionales_5',
+            pane: 'pane_ParquesNacionales_5',
+            onEachFeature: pop_ParquesNacionales_5,
+            style: style_ParquesNacionales_5_0,
+        });
+        bounds_group.addLayer(layer_ParquesNacionales_5);
+        map.addLayer(layer_ParquesNacionales_5);
+        function pop_Ros_6(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                    if (typeof layer.closePopup == 'function') {
+                        layer.closePopup();
+                    } else {
+                        layer.eachLayer(function(feature){
+                            feature.closePopup()
+                        });
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Longitud'] !== null ? autolinker.link(String(feature.properties['Longitud']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Categoria'] !== null ? autolinker.link(String(feature.properties['Categoria']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Imagen'] !== null ? '<img src="images/' + String(feature.properties['Imagen']).replace(/[\\/:]/g, '_').trim().replace(/'/g, '\'').replace(/"/g, '&quot;') + '">' : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td class="visible-with-data" id="Nombre Río" colspan="2"><strong>Río</strong><br />' + (feature.properties['Nombre Río'] !== null ? autolinker.link(String(feature.properties['Nombre Río']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Ros_6_0() {
+            return {
+                pane: 'pane_Ros_6',
+                opacity: 1,
+                color: 'rgba(58,111,216,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Ros_6');
+        map.getPane('pane_Ros_6').style.zIndex = 406;
+        map.getPane('pane_Ros_6').style['mix-blend-mode'] = 'normal';
+        var layer_Ros_6 = new L.geoJson(json_Ros_6, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Ros_6',
+            layerName: 'layer_Ros_6',
+            pane: 'pane_Ros_6',
+            onEachFeature: pop_Ros_6,
+            style: style_Ros_6_0,
+        });
+        bounds_group.addLayer(layer_Ros_6);
+        map.addLayer(layer_Ros_6);
+        const url = {"Nominatim OSM": "https://nominatim.openstreetmap.org/search?format=geojson&addressdetails=1&",
+        "France BAN": "https://api-adresse.data.gouv.fr/search/?"}
+        var photonControl = L.control.photon({
+            url: url["Nominatim OSM"],
+            feedbackLabel: '',
+            position: 'topleft',
+            includePosition: true,
+            initial: true,
+            // resultsHandler: myHandler,
+        }).addTo(map);
+        photonControl._container.childNodes[0].style.borderRadius="10px"
+        // Create a variable to store the geoJSON data
+        var x = null;
+        // Create a variable to store the marker
+        var marker = null;
+        // Add an event listener to the Photon control to create a marker from the returned geoJSON data
+        var z = null;
+        photonControl.on('selected', function(e) {
+            console.log(photonControl.search.resultsContainer);
+            if (x != null) {
+                map.removeLayer(obj3.marker);
+                map.removeLayer(x);
+            }
+            obj2.gcd = e.choice;
+            x = L.geoJSON(obj2.gcd).addTo(map);
+            var label = typeof obj2.gcd.properties.label === 'undefined' ? obj2.gcd.properties.display_name : obj2.gcd.properties.label;
+            obj3.marker = L.marker(x.getLayers()[0].getLatLng()).bindPopup(label).addTo(map);
+            map.setView(x.getLayers()[0].getLatLng(), 17);
+            z = typeof e.choice.properties.label === 'undefined'? e.choice.properties.display_name : e.choice.properties.label;
+            console.log(e);
+            e.target.input.value = z;
+        });
+        var search = document.getElementsByClassName("leaflet-photon leaflet-control")[0];
+        search.classList.add("leaflet-control-search")
+        search.style.display = "flex";
+        search.style.backgroundColor="rgba(255,255,255,0.5)" 
+
+        // Create the new button element
+        var button = document.createElement("div");
+        button.id = "gcd-button-control";
+        button.className = "gcd-gl-btn fa fa-search search-button";
+
+        // Insert the button at the beginning of the search control
+        search.insertBefore(button, search.firstChild);
+        last = search.lastChild;
+        last.style.display = "none";
+        button.addEventListener("click", function (e) {
+            if (last.style.display === "none") {
+                last.style.display = "block";
+            } else {
+                last.style.display = "none";
+            }
+        });
+        var overlaysTree = [
+            {label: '<img src="legend/Ros_6.png" /> Ríos', layer: layer_Ros_6},
+            {label: '<img src="legend/ParquesNacionales_5.png" /> Parques Nacionales', layer: layer_ParquesNacionales_5},
+            {label: "Mapa base OSM", layer: layer_MapabaseOSM_3, radioGroup: 'bm' }]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: false, 
+        });
+        lay.addTo(map);
+		document.addEventListener("DOMContentLoaded", function() {
+            // set new Layers List height which considers toggle icon
+            function newLayersListHeight() {
+                var layerScrollbarElement = document.querySelector('.leaflet-control-layers-scrollbar');
+                if (layerScrollbarElement) {
+                    var layersListElement = document.querySelector('.leaflet-control-layers-list');
+                    var originalHeight = layersListElement.style.height 
+                        || window.getComputedStyle(layersListElement).height;
+                    var newHeight = parseFloat(originalHeight) - 50;
+                    layersListElement.style.height = newHeight + 'px';
+                }
+            }
+            var isLayersListExpanded = true;
+            var controlLayersElement = document.querySelector('.leaflet-control-layers');
+            var toggleLayerControl = document.querySelector('.leaflet-control-layers-toggle');
+            // toggle Collapsed/Expanded and apply new Layers List height
+            toggleLayerControl.addEventListener('click', function() {
+                if (isLayersListExpanded) {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                } else {
+                    controlLayersElement.classList.add('leaflet-control-layers-expanded');
+                }
+                isLayersListExpanded = !isLayersListExpanded;
+                newLayersListHeight()
+            });	
+			// apply new Layers List height if toggle layerstree
+			if (controlLayersElement) {
+				controlLayersElement.addEventListener('click', function(event) {
+					var toggleLayerHeaderPointer = event.target.closest('.leaflet-layerstree-header-pointer span');
+					if (toggleLayerHeaderPointer) {
+						newLayersListHeight();
+					}
+				});
+			}
+            // Collapsed/Expanded at Start to apply new height
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            // Collapsed touch/small screen
+            var isSmallScreen = window.innerWidth < 650;
+            if (isSmallScreen) {
+                setTimeout(function() {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                    isLayersListExpanded = !isLayersListExpanded;
+                }, 500);
+            }  
+        });       
+        setBounds();
+        map.addControl(new L.Control.Search({
+            layer: layer_ParquesNacionales_5,
+            initial: false,
+            hideMarkerOnCollapse: true,
+            propertyName: 'Nombre PN'}));
+        if (typeof url === 'undefined') {
+            document.getElementsByClassName('search-button')[0].className += ' fa fa-binoculars';
+        } else {
+            document.getElementsByClassName('search-button')[1].className += ' fa fa-binoculars';
+        }
+        var mapDiv = document.getElementById('map');
+        var row = document.createElement('div');
+        row.className="row";
+        row.id="all";
+        row.style.height = "100%";
+        var col1 = document.createElement('div');
+        col1.className="col9";
+        col1.id = "mapWindow";
+        col1.style.height = "99%";
+        col1.style.width = "80%";
+        col1.style.display = "inline-block";
+        var col2 = document.createElement('div');
+        col2.className="col3";
+        col2.id = "menu";
+        col2.style.display = "inline-block";
+        mapDiv.parentNode.insertBefore(row, mapDiv);
+        document.getElementById("all").appendChild(col1);
+        document.getElementById("all").appendChild(col2);
+        col1.appendChild(mapDiv)
+        var Filters = {"Nombre PN": "str","Nombre Río": "str"};
+        function filterFunc() {
+          map.eachLayer(function(lyr){
+          if ("options" in lyr && "dataVar" in lyr["options"]){
+            features = this[lyr["options"]["dataVar"]].features.slice(0);
+            try{
+              for (key in Filters){
+                keyS = key.replace(/[^a-zA-Z0-9_]/g, "")
+                if (Filters[key] == "str" || Filters[key] == "bool"){
+                  var selection = [];
+                  var options = document.getElementById("sel_" + keyS).options
+                  for (var i=0; i < options.length; i++) {
+                    if (options[i].selected) selection.push(options[i].value);
+                  }
+                    try{
+                      if (key in features[0].properties){
+                        for (i = features.length - 1;
+                          i >= 0; --i){
+                          if (selection.indexOf(
+                          features[i].properties[key])<0
+                          && selection.length>0) {
+                          features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                  }
+                }
+                if (Filters[key] == "int"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (parseInt(features[i].properties[key])
+                          < sliderVals[0]
+                          || parseInt(features[i].properties[key])
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "real"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (features[i].properties[key]
+                          < sliderVals[0]
+                          || features[i].properties[key]
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "date"
+                  || Filters[key] == "datetime"
+                  || Filters[key] == "time"){
+                  try{
+                    if (key in features[0].properties){
+                      HTMLkey = key.replace(/[&\\/\\#,+()$~%.'":*?<>{} ]/g, '');
+                      startdate = document.getElementById("dat_" +
+                        HTMLkey + "_date1").value.replace(" ", "T");
+                      enddate = document.getElementById("dat_" +
+                        HTMLkey + "_date2").value.replace(" ", "T");
+                      for (i = features.length - 1; i >= 0; --i){
+                        if (features[i].properties[key] < startdate
+                          || features[i].properties[key] > enddate){
+                          features.splice(i,1);
+                        }
+                      }
+                    }
+                  } catch(err){
+                  }
+                }
+              }
+            } catch(err){
+            }
+          this[lyr["options"]["layerName"]].clearLayers();
+          this[lyr["options"]["layerName"]].addData(features);
+          }
+          })
+        }
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_NombrePN = document.createElement('div');
+            div_NombrePN.id = "div_NombrePN";
+            div_NombrePN.className= "filterselect";
+            document.getElementById("menu").appendChild(div_NombrePN);
+            sel_NombrePN = document.createElement('select');
+            sel_NombrePN.multiple = true;
+            sel_NombrePN.size = 10;
+            sel_NombrePN.id = "sel_NombrePN";
+            var NombrePN_options_str = "<option value='' unselected></option>";
+            sel_NombrePN.onchange = function(){filterFunc()};
+            NombrePN_options_str  += '<option value="Parque Nacional Marítimo-Terrestre de las Islas Atlánticas de Galicia">Parque Nacional Marítimo-Terrestre de las Islas Atlánticas de Galicia</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional Marítimo-Terrestre del Archipiélago de Cabrera">Parque Nacional Marítimo-Terrestre del Archipiélago de Cabrera</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Aigüestortes i Estany de Sant Maurici">Parque Nacional de Aigüestortes i Estany de Sant Maurici</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Cabañeros">Parque Nacional de Cabañeros</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Doñana">Parque Nacional de Doñana</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Garajonay">Parque Nacional de Garajonay</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Monfragüe">Parque Nacional de Monfragüe</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Ordesa y Monte Perdido">Parque Nacional de Ordesa y Monte Perdido</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Sierra Nevada">Parque Nacional de Sierra Nevada</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de Timanfaya">Parque Nacional de Timanfaya</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de la Caldera de Taburiente">Parque Nacional de la Caldera de Taburiente</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de la Sierra de Guadarrama">Parque Nacional de la Sierra de Guadarrama</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de la Sierra de Guadarrama - AEP">Parque Nacional de la Sierra de Guadarrama - AEP</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de la Sierra de las Nieves">Parque Nacional de la Sierra de las Nieves</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de las Tablas de Daimiel">Parque Nacional de las Tablas de Daimiel</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional de los Picos de Europa">Parque Nacional de los Picos de Europa</option>';
+            NombrePN_options_str  += '<option value="Parque Nacional del Teide">Parque Nacional del Teide</option>';
+            sel_NombrePN.innerHTML = NombrePN_options_str;
+            div_NombrePN.appendChild(sel_NombrePN);
+            var lab_NombrePN = document.createElement('div');
+            lab_NombrePN.innerHTML = 'Nombre PN';
+            lab_NombrePN.className = 'filterlabel';
+            div_NombrePN.appendChild(lab_NombrePN);
+            var reset_NombrePN = document.createElement('div');
+            reset_NombrePN.innerHTML = 'clear filter';
+            reset_NombrePN.className = 'filterlabel';
+            reset_NombrePN.onclick = function() {
+                var options = document.getElementById("sel_NombrePN").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_NombrePN.appendChild(reset_NombrePN);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_NombreRo = document.createElement('div');
+            div_NombreRo.id = "div_NombreRo";
+            div_NombreRo.className= "filterselect";
+            document.getElementById("menu").appendChild(div_NombreRo);
+            sel_NombreRo = document.createElement('select');
+            sel_NombreRo.multiple = true;
+            sel_NombreRo.size = 8;
+            sel_NombreRo.id = "sel_NombreRo";
+            var NombreRo_options_str = "<option value='' unselected></option>";
+            sel_NombreRo.onchange = function(){filterFunc()};
+            NombreRo_options_str  += '<option value="Río Duero">Río Duero</option>';
+            NombreRo_options_str  += '<option value="Río Ebro">Río Ebro</option>';
+            NombreRo_options_str  += '<option value="Río Guadalquivir">Río Guadalquivir</option>';
+            NombreRo_options_str  += '<option value="Río Guadiana">Río Guadiana</option>';
+            NombreRo_options_str  += '<option value="Río Júcar">Río Júcar</option>';
+            NombreRo_options_str  += '<option value="Río Miño">Río Miño</option>';
+            NombreRo_options_str  += '<option value="Río Segura">Río Segura</option>';
+            NombreRo_options_str  += '<option value="Río Tajo">Río Tajo</option>';
+            sel_NombreRo.innerHTML = NombreRo_options_str;
+            div_NombreRo.appendChild(sel_NombreRo);
+            var lab_NombreRo = document.createElement('div');
+            lab_NombreRo.innerHTML = 'Nombre Río';
+            lab_NombreRo.className = 'filterlabel';
+            div_NombreRo.appendChild(lab_NombreRo);
+            var reset_NombreRo = document.createElement('div');
+            reset_NombreRo.innerHTML = 'clear filter';
+            reset_NombreRo.className = 'filterlabel';
+            reset_NombreRo.onclick = function() {
+                var options = document.getElementById("sel_NombreRo").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_NombreRo.appendChild(reset_NombreRo);
+        </script>
+        <script src="./custom_code/custom.js"></script>
+    </body>
+</html>
